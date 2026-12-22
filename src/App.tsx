@@ -1,4 +1,5 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { recordScale, recordCustomization } from './lib/calculatorAnalytics';
 import { BananaSizeGuide } from './components/BananaSizeGuide';
 
 export default function App() {
@@ -12,6 +13,13 @@ export default function App() {
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [newCustomMixin, setNewCustomMixin] = useState({ name: '', baseAmount: 0, unit: 'g' });
   const [isBananaSizeGuideOpen, setIsBananaSizeGuideOpen] = useState(false);
+
+  const pendingCount = useRef<{ initial: number; timer: number } | null>(null);
+  const weightStartCount = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (pendingCount.current) window.clearTimeout(pendingCount.current.timer);
+  }, []);
 
   // Enhanced fraction conversion for cooking measurements
   const toFraction = useCallback((decimal: number): string => {
@@ -139,6 +147,17 @@ export default function App() {
 
   const handleBananaCountChange = (value: number) => {
     const numValue = Math.max(1, Math.min(100, value));
+    if (numValue !== bananaCount) {
+      const initial = pendingCount.current?.initial ?? bananaCount;
+      if (pendingCount.current) window.clearTimeout(pendingCount.current.timer);
+      pendingCount.current = {
+        initial,
+        timer: window.setTimeout(() => {
+          pendingCount.current = null;
+          if (numValue !== initial) recordScale(numValue, 'count');
+        }, 500)
+      };
+    }
     setBananaCount(numValue);
     setGramAmount(numValue * 120);
     setInputError('');
@@ -167,6 +186,21 @@ export default function App() {
     }
     
     setGramAmount(numValue);
+  };
+
+  const handleWeightBlur = (value: string) => {
+    const start = weightStartCount.current;
+    weightStartCount.current = null;
+    const grams = parseInt(value);
+    if (start === null || !Number.isInteger(grams) || grams < 360 || grams > 12000) return;
+    const count = Math.round(grams / 120);
+    if (count !== start) recordScale(count, 'weight');
+  };
+
+  const handleUnitChange = (metric: boolean) => {
+    if (metric === isMetric) return;
+    setIsMetric(metric);
+    recordCustomization(bananaCount, metric ? 'metric_units' : 'us_units');
   };
 
   const handleCountClick = () => {
@@ -240,13 +274,16 @@ export default function App() {
         id: Date.now().toString()
       };
       setCustomMixins(prev => [...prev, newMixin]);
+      recordCustomization(bananaCount, 'custom_add_in_added');
       setNewCustomMixin({ name: '', baseAmount: 0, unit: 'g' });
       setShowAddCustom(false);
     }
   };
 
   const removeCustomMixin = (id: string) => {
+    if (!customMixins.some(mixin => mixin.id === id)) return;
     setCustomMixins(prev => prev.filter(mixin => mixin.id !== id));
+    recordCustomization(bananaCount, 'custom_add_in_removed');
   };
 
   const toggleAddCustom = () => {
@@ -363,7 +400,10 @@ export default function App() {
                 max="12000"
                 step="10"
                 value={gramAmount || ''}
+                onFocus={() => { weightStartCount.current = bananaCount; }}
                 onChange={(e) => handleGramChange(e.target.value)}
+                onBlur={(e) => handleWeightBlur(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                 className="weight-input"
               />
               <span className="weight-unit">g</span>
@@ -395,13 +435,13 @@ export default function App() {
               <div className="unit-toggle">
                 <button
                   className={`unit-btn ${isMetric ? 'active' : ''}`}
-                  onClick={() => setIsMetric(true)}
+                  onClick={() => handleUnitChange(true)}
                 >
                   Metric
                 </button>
                 <button
                   className={`unit-btn ${!isMetric ? 'active' : ''}`}
-                  onClick={() => setIsMetric(false)}
+                  onClick={() => handleUnitChange(false)}
                 >
                   US
                 </button>
