@@ -463,7 +463,7 @@ export default function App() {
       </main>
 
       <footer className="page-width footer">
-        Made with care by <a href="https://github.com/titania-nz/banana-bread-calculator">Steph</a>
+        Made with <span aria-hidden="true">🍞</span> by <a href="https://github.com/titania-nz/banana-bread-calculator">Steph</a>
       </footer>
       <BananaSizeGuide isOpen={isBananaSizeGuideOpen} onClose={() => {
         setIsBananaSizeGuideOpen(false);
