@@ -2,53 +2,62 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="description" content="Interactive banana bread recipe calculator that automatically scales ingredients based on the number of bananas you have. Perfect ratios for 1-100 bananas with metric and US measurements." />
+    <meta name="description" content="Scale banana bread or muffins to the peeled bananas you have. Get exact gram measurements, approximate cups and spoons, and a recipe you can print or share." />
     <meta name="keywords" content="banana bread calculator, recipe calculator, baking measurements, banana bread recipe, cooking calculator, baking ratios, banana recipes, ingredient scaling" />
     <meta name="author" content="Steph" />
     <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://bananabreadcalculator.com/" />
     <meta name="theme-color" content="#FFD45C" />
     
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://banana-bread-calculator.netlify.app/" />
-    <meta property="og:title" content="Banana Bread Calculator - Perfect Recipe Scaling" />
-    <meta property="og:description" content="Turn your overripe banana horde into something delicious! Interactive calculator with precise measurements for 1-100 bananas." />
-    <meta property="og:image" content="https://banana-bread-calculator.netlify.app/og-image.jpg" />
+    <meta property="og:url" content="https://bananabreadcalculator.com/" />
+    <meta property="og:title" content="Banana Bread Calculator | Scale by Banana Weight" />
+    <meta property="og:description" content="Scale banana bread or muffins to the peeled bananas you have. Get exact gram measurements, approximate cups and spoons, and a recipe you can print or share." />
+    <meta property="og:image" content="https://bananabreadcalculator.com/social-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="1024" />
+    <meta property="og:image:alt" content="Banana Bread Calculator logo" />
     <meta property="og:site_name" content="Banana Bread Calculator" />
     
     <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="https://banana-bread-calculator.netlify.app/" />
-    <meta property="twitter:title" content="Banana Bread Calculator - Perfect Recipe Scaling" />
-    <meta property="twitter:description" content="Turn your overripe banana horde into something delicious! Interactive calculator with precise measurements for 1-100 bananas." />
-    <meta property="twitter:image" content="https://banana-bread-calculator.netlify.app/og-image.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://bananabreadcalculator.com/" />
+    <meta name="twitter:title" content="Banana Bread Calculator | Scale by Banana Weight" />
+    <meta name="twitter:description" content="Scale banana bread or muffins to the peeled bananas you have. Get exact gram measurements, approximate cups and spoons, and a recipe you can print or share." />
+    <meta name="twitter:image" content="https://bananabreadcalculator.com/social-image.png" />
+    <meta name="twitter:image:alt" content="Banana Bread Calculator logo" />
     
     <!-- Favicon and Apple Touch Icons -->
-    <link rel="icon" type="image/x-icon" href="/components/assets/favicon.ico" />
-    <link rel="apple-touch-icon" href="/components/assets/favicon.ico" />
+    <link rel="icon" type="image/png" href="/social-image.png" />
+    <link rel="apple-touch-icon" href="/social-image.png" />
     <link rel="manifest" href="/manifest.json" />
     
     <!-- Preconnect for performance -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     
-    <!-- Analytics - Google Analytics 4 -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-DYB56TJGLC"></script>
+    <!-- Analytics only runs on the public production origin. -->
     <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-DYB56TJGLC');
+      if (location.origin === 'https://bananabreadcalculator.com') {
+        const measurementId = 'G-DYB56TJGLC';
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+        window.gtag('config', measurementId);
+        const tag = document.createElement('script');
+        tag.async = true;
+        tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId;
+        document.head.append(tag);
+      }
     </script>
-    
-    <!-- Alternative: Plausible Analytics (privacy-focused) -->
-    <!-- <script defer data-domain="banana-bread-calculator.netlify.app" src="https://plausible.io/js/script.js"></script> -->
-    
+
     <!-- Font loading with display swap for performance -->
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&family=Fraunces:opsz,wght@9..144,650;9..144,700&display=swap" rel="stylesheet">
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Banana Bread Calculator - Perfect Recipe Scaling for Any Number of Bananas</title>
+    <title>Banana Bread Calculator | Scale by Banana Weight</title>
     
     <!-- Additional SEO Meta Tags -->
     <meta name="application-name" content="Banana Bread Calculator" />
@@ -64,8 +73,8 @@
       "@context": "https://schema.org/",
       "@type": "WebApplication",
       "name": "Banana Bread Calculator",
-      "description": "Interactive banana bread recipe calculator that scales ingredients based on the number of bananas you have",
-      "url": "https://banana-bread-calculator.netlify.app/",
+      "description": "Scale banana bread or muffins to the peeled bananas you have. Get exact gram measurements, approximate cups and spoons, and a recipe you can print or share.",
+      "url": "https://bananabreadcalculator.com/",
       "applicationCategory": "LifestyleApplication",
       "operatingSystem": "Any",
       "browserRequirements": "Requires JavaScript",
