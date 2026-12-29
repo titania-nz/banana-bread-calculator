@@ -1,5 +1,4 @@
 import React from 'react';
-import { Lightbulb } from 'lucide-react';
 
 export const ProTip: React.FC = () => {
   return (

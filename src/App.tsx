@@ -1,14 +1,70 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { Feedback } from './components/Feedback';
 import { recordScale, recordCustomization } from './lib/calculatorAnalytics';
 import { BananaSizeGuide } from './components/BananaSizeGuide';
 
+// Enhanced fraction conversion for cooking measurements
+function toFraction(decimal: number): string {
+  if (decimal === 0) return '0';
+
+  const fractions = [
+    { decimal: 0.125, fraction: '1/8' },
+    { decimal: 0.25, fraction: '1/4' },
+    { decimal: 0.3333, fraction: '1/3' },
+    { decimal: 0.375, fraction: '3/8' },
+    { decimal: 0.5, fraction: '1/2' },
+    { decimal: 0.625, fraction: '5/8' },
+    { decimal: 0.6667, fraction: '2/3' },
+    { decimal: 0.75, fraction: '3/4' },
+    { decimal: 0.875, fraction: '7/8' }
+  ];
+
+  const wholeNumber = Math.floor(decimal);
+  const remainder = decimal - wholeNumber;
+
+  if (remainder < 0.01) {
+    return wholeNumber.toString();
+  }
+
+  let closestFraction = null;
+  let closestDiff = Infinity;
+
+  for (const frac of fractions) {
+    const diff = Math.abs(remainder - frac.decimal);
+    if (diff < closestDiff) {
+      closestDiff = diff;
+      closestFraction = frac.fraction;
+    }
+  }
+
+  if (closestDiff < 0.03) {
+    if (wholeNumber > 0) {
+      return `${wholeNumber} ${closestFraction}`;
+    }
+    return closestFraction || '';
+  }
+
+  return decimal.toFixed(1);
+}
+
+function wholeNumber(value: string, min: number, max: number) {
+  const number = Number(value);
+  return /^\d+$/.test(value) && number >= min && number <= max ? number : null;
+}
+
+function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === 'Enter') event.currentTarget.blur();
+}
+
 export default function App() {
   const [bananaCount, setBananaCount] = useState(3);
-  const [gramAmount, setGramAmount] = useState(360);
+  const [weightDraft, setWeightDraft] = useState('360');
+  const [validWeight, setValidWeight] = useState('360');
   const [isMetric, setIsMetric] = useState(true);
-  const [inputError, setInputError] = useState('');
-  const [isEditingCount, setIsEditingCount] = useState(false);
-  const [tempCountValue, setTempCountValue] = useState('');
+  const [countDraft, setCountDraft] = useState('3');
+  const [countError, setCountError] = useState('');
+  const [weightError, setWeightError] = useState('');
+  const [bakeFormat, setBakeFormat] = useState<'loaf' | 'muffins'>('loaf');
   const [customMixins, setCustomMixins] = useState<Array<{ id: string; name: string; baseAmount: number; unit: string }>>([]);
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [newCustomMixin, setNewCustomMixin] = useState({ name: '', baseAmount: 0, unit: 'g' });
@@ -16,53 +72,10 @@ export default function App() {
 
   const pendingCount = useRef<{ initial: number; timer: number } | null>(null);
   const weightStartCount = useRef<number | null>(null);
+  const guideTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => {
     if (pendingCount.current) window.clearTimeout(pendingCount.current.timer);
-  }, []);
-
-  // Enhanced fraction conversion for cooking measurements
-  const toFraction = useCallback((decimal: number): string => {
-    if (decimal === 0) return '0';
-    
-    const fractions = [
-      { decimal: 0.125, fraction: '1/8' },
-      { decimal: 0.25, fraction: '1/4' },
-      { decimal: 0.3333, fraction: '1/3' },
-      { decimal: 0.375, fraction: '3/8' },
-      { decimal: 0.5, fraction: '1/2' },
-      { decimal: 0.625, fraction: '5/8' },
-      { decimal: 0.6667, fraction: '2/3' },
-      { decimal: 0.75, fraction: '3/4' },
-      { decimal: 0.875, fraction: '7/8' }
-    ];
-
-    const wholeNumber = Math.floor(decimal);
-    const remainder = decimal - wholeNumber;
-    
-    if (remainder < 0.01) {
-      return wholeNumber.toString();
-    }
-    
-    let closestFraction = null;
-    let closestDiff = Infinity;
-    
-    for (const frac of fractions) {
-      const diff = Math.abs(remainder - frac.decimal);
-      if (diff < closestDiff) {
-        closestDiff = diff;
-        closestFraction = frac.fraction;
-      }
-    }
-    
-    if (closestDiff < 0.03) {
-      if (wholeNumber > 0) {
-        return `${wholeNumber} ${closestFraction}`;
-      }
-      return closestFraction || '';
-    }
-    
-    return decimal.toFixed(1);
   }, []);
 
   // Recipe calculations
@@ -95,7 +108,7 @@ export default function App() {
     if (bananaCount === 100) return { message: "That's too many bananas! Your freezer called - it's filing a restraining order.", emoji: "🚨" };
     if (bananaCount === 1) return { message: "Lonely banana", emoji: "🍌" };
     if (bananaCount <= 3) return { message: "Perfect portion", emoji: "✨" };
-    if (bananaCount <= 6) return { message: "Family loaf", emoji: "🏠" };
+    if (bananaCount <= 6) return { message: bakeFormat === 'loaf' ? "Family loaf" : "Family batch", emoji: "🏠" };
     if (bananaCount <= 12) return { message: "Baker mode", emoji: "👩‍🍳" };
     if (bananaCount <= 30) return { message: "Banana empire", emoji: "👑" };
     return { message: "Banana legend", emoji: "🦸‍♀️" };
@@ -103,8 +116,13 @@ export default function App() {
 
   const getBakingInfo = () => {
     const batterWeight = Math.round(bananaCount * 260);
-    let panInfo, temp = isMetric ? "175°C" : "350°F", time;
-    
+    const temp = isMetric ? "175°C" : "350°F";
+    const displayedWeight = isMetric ? `${batterWeight}g` : `${Math.round(batterWeight / 454)} lbs`;
+    if (bakeFormat === 'muffins') {
+      return { panSize: 'Standard 12-cup muffin tin', batterWeight: displayedWeight, temp, time: '20–25 min per batch' };
+    }
+    let panInfo, time;
+
     if (bananaCount <= 2) {
       panInfo = isMetric ? "Mini loaf (15cm)" : "Mini loaf (6in)";
       time = "35-40 min";
@@ -119,11 +137,11 @@ export default function App() {
       panInfo = `${loaves} large loaves`;
       time = "55-65 min each";
     }
-    
-    return { 
-      panSize: panInfo, 
-      batterWeight: isMetric ? `${batterWeight}g` : `${Math.round(batterWeight / 454)} lbs`, 
-      temp, 
+
+    return {
+      panSize: panInfo,
+      batterWeight: displayedWeight,
+      temp,
       time
     };
   };
@@ -159,42 +177,49 @@ export default function App() {
       };
     }
     setBananaCount(numValue);
-    setGramAmount(numValue * 120);
-    setInputError('');
+    setCountDraft(String(numValue));
+    setWeightDraft(String(numValue * 120));
+    setValidWeight(String(numValue * 120));
+    setCountError('');
+    setWeightError('');
+  };
+
+  const commitCount = () => {
+    const value = wholeNumber(countDraft, 1, 100);
+    if (value === null) {
+      setCountError('Enter a whole number from 1 to 100.');
+    } else if (value !== bananaCount) {
+      handleBananaCountChange(value);
+    } else {
+      setCountDraft(String(value));
+      setCountError('');
+    }
   };
 
   const handleGramChange = (value: string) => {
-    if (value === '') {
-      setGramAmount(0);
-      setInputError('');
-      return;
-    }
-    
-    const numValue = parseInt(value);
-    if (isNaN(numValue)) {
-      setInputError('Please enter a valid number');
-      return;
-    }
-    
-    if (numValue < 360) {
-      setInputError('Minimum 360g (3 bananas) required');
-    } else if (numValue > 12000) {
-      setInputError('Maximum 12000g (100 bananas) supported');
-    } else {
-      setInputError('');
-      setBananaCount(Math.round(numValue / 120));
-    }
-    
-    setGramAmount(numValue);
+    setWeightDraft(value);
+    setWeightError('');
+    const grams = wholeNumber(value, 120, 12000);
+    if (grams === null) return;
+    const count = Math.round(grams / 120);
+    setValidWeight(String(grams));
+    setBananaCount(count);
+    setCountDraft(String(count));
+    setCountError('');
   };
 
-  const handleWeightBlur = (value: string) => {
+  const commitWeight = () => {
     const start = weightStartCount.current;
     weightStartCount.current = null;
-    const grams = parseInt(value);
-    if (start === null || !Number.isInteger(grams) || grams < 360 || grams > 12000) return;
+    const grams = wholeNumber(weightDraft, 120, 12000);
+    if (grams === null) {
+      setWeightError('Enter a whole weight from 120 to 12,000 g.');
+      return;
+    }
+
+    setWeightDraft(String(grams));
     const count = Math.round(grams / 120);
-    if (count !== start) recordScale(count, 'weight');
+    if (start !== null && count !== start) recordScale(count, 'weight');
   };
 
   const handleUnitChange = (metric: boolean) => {
@@ -203,30 +228,6 @@ export default function App() {
     recordCustomization(bananaCount, metric ? 'metric_units' : 'us_units');
   };
 
-  const handleCountClick = () => {
-    setIsEditingCount(true);
-    setTempCountValue(bananaCount.toString());
-  };
-
-  const handleCountInputChange = (value: string) => {
-    setTempCountValue(value);
-  };
-
-  const handleCountInputBlur = () => {
-    const numValue = parseInt(tempCountValue);
-    if (!isNaN(numValue) && numValue >= 1 && numValue <= 100) {
-      handleBananaCountChange(numValue);
-    }
-    setIsEditingCount(false);
-  };
-
-  const handleCountInputKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleCountInputBlur();
-    } else if (e.key === 'Escape') {
-      setIsEditingCount(false);
-    }
-  };
   const status = getBananaStatus();
   const bakingInfo = getBakingInfo();
 
@@ -250,7 +251,7 @@ export default function App() {
     { name: 'Chocolate chips', value: getIngredientAmount('chocolate') },
     ...customMixins.filter(mixin => mixin.name && mixin.baseAmount > 0).map(mixin => ({
       name: mixin.name,
-      value: isMetric 
+      value: isMetric
         ? `${Math.round(mixin.baseAmount * bananaCount)}${mixin.unit}`
         : `${toFraction(mixin.baseAmount * bananaCount / (mixin.unit === 'g' ? 14.3 : mixin.unit === 'ml' ? 4.93 : 1))} ${mixin.unit === 'g' ? 'tbsp' : mixin.unit === 'ml' ? 'tsp' : mixin.unit}`,
       isCustom: true,
@@ -265,8 +266,9 @@ export default function App() {
     }));
   };
 
-  const addCustomMixin = () => {
-    if (newCustomMixin.name.trim() && newCustomMixin.baseAmount > 0) {
+  const addCustomMixin = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (newCustomMixin.name.trim() && Number.isFinite(newCustomMixin.baseAmount) && newCustomMixin.baseAmount > 0) {
       const newMixin = {
         name: newCustomMixin.name.trim(),
         baseAmount: newCustomMixin.baseAmount,
@@ -292,368 +294,202 @@ export default function App() {
       setNewCustomMixin({ name: '', baseAmount: 0, unit: 'g' });
     }
   };
+  const muffinYield = bananaCount * 4;
   const methodSteps = [
     `Preheat oven to ${bakingInfo.temp}`,
     'Mash bananas, mix with wet ingredients',
     'Combine dry ingredients separately',
     'Mix wet and dry until just combined',
-    `Pour into greased pan, bake ${bakingInfo.time}`,
-    'Cool before removing from pan'
+    ...(bakeFormat === 'loaf' ? [
+      `Pour into greased pan, bake ${bakingInfo.time}`,
+      'Cool before removing from pan',
+    ] : [
+      'Line or grease a standard muffin tin and fill each cup about two-thirds full.',
+      muffinYield > 12
+        ? `Bake in batches for ${bakingInfo.time}. Start checking at 20 minutes. A toothpick should come out clean.`
+        : `Bake for 20–25 minutes. A toothpick should come out clean.`,
+      'Let the muffins cool briefly in the tin, then transfer them to a rack.',
+    ]),
   ];
 
   return (
-    <div>
-      {/* Header */}
-      <header className="header">
-        <div className="container">
-          <h1>Banana Bread Calculator</h1>
-          <p>Turn your overripe banana horde into something delicious.</p>
-        </div>
+    <>
+      <header className="masthead page-width">
+        <a className="masthead-link" href="/" aria-label="Banana Bread Calculator home">
+          <span className="brand-mark" aria-hidden="true" /> BANANA BREAD CALCULATOR
+        </a>
       </header>
 
-      <div className="container">
-        {/* Hero Section */}
-        <section className="hero-section">
-          <div className="status-badge">
-            <span>{status.emoji}</span> {status.message}
+      <main className="page-width">
+        <section className="hero" aria-labelledby="page-title">
+          <div className="hero-copy">
+            <h1 id="page-title">Banana Bread<br />Calculator<span>.</span></h1>
+            <p>Got spotty bananas? Let’s turn them into a cosy loaf or a batch of muffins.</p>
           </div>
-
-          <div className="counter-section">
-            <button
-              className="counter-btn"
-              onClick={() => handleBananaCountChange(bananaCount - 1)}
-              disabled={bananaCount <= 1}
-            >
-              −
-            </button>
-            
-            <div className="counter-display">
-              {isEditingCount ? (
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={tempCountValue}
-                  onChange={(e) => handleCountInputChange(e.target.value)}
-                  onBlur={handleCountInputBlur}
-                  onKeyDown={handleCountInputKeyDown}
-                  autoFocus
-                  style={{
-                    fontSize: '96px',
-                    fontWeight: '700',
-                    color: '#6F4E37',
-                    lineHeight: '1',
-                    background: '#FFFFFF',
-                    border: '2px solid #6F4E37',
-                    borderRadius: '8px',
-                    textAlign: 'center',
-                    width: '200px',
-                    padding: '8px',
-                    outline: 'none'
-                  }}
-                />
-              ) : (
-                <div 
-                  className="counter-number"
-                  onClick={handleCountClick}
-                  style={{
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                    transition: 'all 0.2s ease',
-                    padding: '8px',
-                    borderRadius: '8px',
-                    border: '2px solid transparent'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.9)';
-                    e.currentTarget.style.border = '2px solid #6F4E37';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.border = '2px solid transparent';
-                  }}
-                  title="Click to edit quantity"
-                >
-                  {bananaCount}
-                </div>
-              )}
-              <div className="counter-label">
-                banana{bananaCount !== 1 ? 's' : ''} • {Math.round(bananaCount * 120)}g
-              </div>
-            </div>
-            
-            <button
-              className="counter-btn"
-              onClick={() => handleBananaCountChange(bananaCount + 1)}
-              disabled={bananaCount >= 100}
-            >
-              +
-            </button>
+          <div className="hero-art" aria-hidden="true">
+            <div className="art-disc" />
+            <div className="art-banana art-banana-back" />
+            <div className="art-banana art-banana-front" />
+            <div className="art-loaf"><i /><i /><i /></div>
+            <div className="art-block" />
+            <div className="art-dot" />
           </div>
-
-          <div className="weight-input-section">
-            <div className="weight-input-group">
-              <label>Total weight:</label>
-              <input
-                type="number"
-                min="360"
-                max="12000"
-                step="10"
-                value={gramAmount || ''}
-                onFocus={() => { weightStartCount.current = bananaCount; }}
-                onChange={(e) => handleGramChange(e.target.value)}
-                onBlur={(e) => handleWeightBlur(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                className="weight-input"
-              />
-              <span className="weight-unit">g</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsBananaSizeGuideOpen(true)}
-              className="help-link-btn"
-              title="How big is my banana?"
-            >
-              🔍 How big is my banana?
-            </button>
-          </div>
-
-          {inputError && (
-            <div className="error-message">
-              {inputError}
-            </div>
-          )}
         </section>
 
-
-        {/* Main Content */}
-        <div className="main-content">
-          {/* Recipe Card */}
-          <div className="recipe-card">
-            <div className="recipe-header">
-              <h2 className="recipe-title">Your Recipe</h2>
-              <div className="unit-toggle">
-                <button
-                  className={`unit-btn ${isMetric ? 'active' : ''}`}
-                  onClick={() => handleUnitChange(true)}
-                >
-                  Metric
-                </button>
-                <button
-                  className={`unit-btn ${!isMetric ? 'active' : ''}`}
-                  onClick={() => handleUnitChange(false)}
-                >
-                  US
-                </button>
+        <section className="calculator panel" aria-labelledby="calculator-title">
+          <h2 id="calculator-title">How many bananas do you have?</h2>
+          <div className="calculator-grid">
+            <div className="field">
+              <label htmlFor="banana-count">Bananas</label>
+              <div className="stepper">
+                <button className="counter-btn" type="button" aria-label="Remove one banana" disabled={bananaCount <= 1} onClick={() => handleBananaCountChange(bananaCount - 1)}>−</button>
+                <input
+                  className="counter-number"
+                  id="banana-count"
+                  inputMode="numeric"
+                  value={countDraft}
+                  aria-invalid={Boolean(countError)}
+                  aria-describedby={countError ? 'count-error' : undefined}
+                  onChange={event => { setCountDraft(event.target.value); setCountError(''); }}
+                  onBlur={commitCount}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') { setCountDraft(String(bananaCount)); setCountError(''); }
+                    commitOnEnter(event);
+                  }}
+                />
+                <button className="counter-btn" type="button" aria-label="Add one banana" disabled={bananaCount >= 100} onClick={() => handleBananaCountChange(bananaCount + 1)}>+</button>
               </div>
+              {countError && <p className="input-error" id="count-error" role="alert">{countError}</p>}
+              <p className="status-badge"><span aria-hidden="true">{status.emoji}</span> {status.message}</p>
             </div>
-
-            {/* Wet Ingredients */}
-            <div className="ingredient-section">
-              <div className="section-header">
-                <div className="section-dot wet"></div>
-                <h3 className="section-title">Wet Ingredients</h3>
+            <div className="field">
+              <label htmlFor="banana-weight">Peeled banana weight</label>
+              <div className="weight-control">
+                <input
+                  className="weight-input"
+                  id="banana-weight"
+                  inputMode="numeric"
+                  value={weightDraft}
+                  aria-invalid={Boolean(weightError)}
+                  aria-describedby={weightError ? 'weight-equivalent weight-error' : 'weight-equivalent'}
+                  onFocus={() => { weightStartCount.current = bananaCount; }}
+                  onChange={event => handleGramChange(event.target.value)}
+                  onBlur={commitWeight}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') { setWeightDraft(validWeight); setWeightError(''); }
+                    commitOnEnter(event);
+                  }}
+                />
+                <span className="weight-unit">g</span>
               </div>
-              <ul className="ingredient-list">
-                {wetIngredients.map((ingredient, index) => (
-                  <li key={index} className="ingredient-item">
-                    <span className="ingredient-name">{ingredient.name}</span>
-                    <span className="ingredient-amount">{ingredient.value}</span>
-                  </li>
-                ))}
-              </ul>
+              <p className="counter-label" id="weight-equivalent" aria-live="polite">
+                Recipe for {bananaCount} {bananaCount === 1 ? 'banana' : 'bananas'}
+              </p>
+              {weightError && <p className="input-error" id="weight-error" role="alert">{weightError}</p>}
+              <button ref={guideTrigger} className="text-button" type="button" onClick={() => setIsBananaSizeGuideOpen(true)}>
+                Banana size guide
+              </button>
             </div>
-
-            {/* Dry Ingredients */}
-            <div className="ingredient-section">
-              <div className="section-header">
-                <div className="section-dot dry"></div>
-                <h3 className="section-title">Dry Ingredients</h3>
-              </div>
-              <ul className="ingredient-list">
-                {dryIngredients.map((ingredient, index) => (
-                  <li key={index} className="ingredient-item">
-                    <span className="ingredient-name">{ingredient.name}</span>
-                    <span className="ingredient-amount">{ingredient.value}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Optional Add-ins */}
-            <div className="ingredient-section">
-              <div className="section-header">
-                <div className="section-dot optional"></div>
-                <h3 className="section-title">Optional Add-ins</h3>
-              </div>
-              <ul className="ingredient-list">
-                {optionalAddIns.map((ingredient, index) => (
-                  <li key={ingredient.id || index} className="ingredient-item optional">
-                    <span className="ingredient-name">{ingredient.name}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="ingredient-amount">{ingredient.value}</span>
-                      {ingredient.isCustom && (
-                        <button
-                          onClick={() => removeCustomMixin(ingredient.id)}
-                          className="custom-mixin-remove-btn"
-                          title="Remove custom ingredient"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-                
-                {/* Custom Mixin Input */}
-                {showAddCustom ? (
-                  <li className="ingredient-item optional">
-                    <div className="custom-ingredient-form">
-                      <div className="custom-ingredient-name">
-                        <input
-                          type="text"
-                          placeholder="Custom ingredient name"
-                          value={newCustomMixin.name}
-                          onChange={(e) => handleNewCustomMixinChange('name', e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              addCustomMixin();
-                            } else if (e.key === 'Escape') {
-                              toggleAddCustom();
-                            }
-                          }}
-                          autoFocus
-                        />
-                      </div>
-                      <div className="custom-ingredient-amount">
-                        <input
-                          type="number"
-                          placeholder="0"
-                          value={newCustomMixin.baseAmount || ''}
-                          onChange={(e) => handleNewCustomMixinChange('baseAmount', parseFloat(e.target.value) || 0)}
-                          className="custom-amount-input"
-                          min="0"
-                          step="0.1"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              addCustomMixin();
-                            } else if (e.key === 'Escape') {
-                              toggleAddCustom();
-                            }
-                          }}
-                        />
-                        <select
-                          value={newCustomMixin.unit}
-                          onChange={(e) => handleNewCustomMixinChange('unit', e.target.value)}
-                          className="custom-unit-select"
-                        >
-                          <option value="g">g</option>
-                          <option value="ml">ml</option>
-                          <option value="tsp">tsp</option>
-                          <option value="tbsp">tbsp</option>
-                        </select>
-                        <div className="custom-form-actions">
-                          <button
-                            onClick={addCustomMixin}
-                            className="custom-action-btn add"
-                            title="Add custom ingredient"
-                            disabled={!newCustomMixin.name || newCustomMixin.baseAmount <= 0}
-                          >
-                            ✓
-                          </button>
-                          <button
-                            onClick={toggleAddCustom}
-                            className="custom-action-btn cancel"
-                            title="Cancel"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                ) : (
-                  <li className="ingredient-item optional add-custom-item">
-                    <button
-                      onClick={toggleAddCustom}
-                      className="add-custom-btn"
-                      title="Add custom ingredient"
-                    >
-                      <span className="add-custom-icon">+</span>
-                      <span className="add-custom-text">Add custom ingredient</span>
-                    </button>
-                  </li>
-                )}
-              </ul>
-            </div>
-          </div>
-
-          {/* Sidebar */}
-          <div className="sidebar">
-            {/* Baking Info */}
-            <div className="info-card">
-              <h3 className="info-card-title">Baking Info</h3>
-              <div className="info-item">
-                <span className="info-label">Pan size</span>
-                <span className="info-value">{bakingInfo.panSize}</span>
-              </div>
-              <div className="info-item">
-                <span className="info-label">Temperature</span>
-                <span className="info-value">{bakingInfo.temp}</span>
-              </div>
-              <div className="info-item">
-                <span className="info-label">Time</span>
-                <span className="info-value">{bakingInfo.time}</span>
-              </div>
-              <div className="info-item">
-                <span className="info-label">Batter weight</span>
-                <span className="info-value">{bakingInfo.batterWeight}</span>
-              </div>
-            </div>
-
-            {/* Quick Method */}
-            <div className="info-card">
-              <h3 className="info-card-title">Quick Method</h3>
-              <ol className="method-list">
-                {methodSteps.map((step, index) => (
-                  <li key={index} className="method-step">
-                    <span className="method-text">{step}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            {/* Pro Tip */}
-            <div className="pro-tip">
-              <div className="pro-tip-header">
-                <div className="pro-tip-icon">💡</div>
-                <div className="pro-tip-content">
-                  <h4>Pro Tip</h4>
-                  <p>The more brown spots on your bananas, the sweeter your bread will be!</p>
+            <div className="calculator-options">
+              <fieldset>
+                <legend>Bake as</legend>
+                <div className="segments">
+                  <label><input type="radio" name="bake-format" checked={bakeFormat === 'loaf'} onChange={() => setBakeFormat('loaf')} /><span>Loaf</span></label>
+                  <label><input type="radio" name="bake-format" checked={bakeFormat === 'muffins'} onChange={() => setBakeFormat('muffins')} /><span>Muffins</span></label>
                 </div>
-              </div>
+              </fieldset>
+              <fieldset>
+                <legend>Measurements</legend>
+                <div className="segments">
+                  <label><input type="radio" name="measurement" checked={isMetric} onChange={() => handleUnitChange(true)} /><span>Metric</span></label>
+                  <label><input type="radio" name="measurement" checked={!isMetric} onChange={() => handleUnitChange(false)} /><span>Cups &amp; spoons</span></label>
+                </div>
+                {!isMetric && <p className="unit-note">US cups, teaspoons and tablespoons</p>}
+              </fieldset>
             </div>
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* Footer */}
-      <footer className="footer">
-        <div className="container">
-          <p>
-            Made with 🍞 by{' '}
-            <a href="https://github.com/titania-nz/banana-bread-calculator" target="_blank" rel="noopener noreferrer">
-              Steph
-            </a>
-          </p>
+        <div className="recipe-layout">
+          <section className="panel recipe-card" aria-labelledby="recipe-title">
+            <h2 id="recipe-title">{bakeFormat === 'loaf' ? 'Your banana bread' : 'Your banana muffins'}</h2>
+            <div className="ingredient-columns">
+              <IngredientList title="Wet Ingredients" items={wetIngredients} />
+              <IngredientList title="Dry Ingredients" items={dryIngredients} />
+            </div>
+            <IngredientList title="Optional Add-ins" items={optionalAddIns} remove={removeCustomMixin} />
+            <button className="text-button" type="button" aria-expanded={showAddCustom} onClick={toggleAddCustom}>
+              {showAddCustom ? 'Close custom ingredient form' : '+ Add custom ingredient'}
+            </button>
+            {showAddCustom && (
+              <form className="mixin-form" onSubmit={addCustomMixin} onKeyDown={event => {
+                if (event.key === 'Escape') toggleAddCustom();
+              }}>
+                <label>Ingredient <input required maxLength={100} value={newCustomMixin.name} onChange={event => handleNewCustomMixinChange('name', event.target.value)} /></label>
+                <label>Amount per banana <input type="number" min="0" step="any" required value={newCustomMixin.baseAmount || ''} onChange={event => handleNewCustomMixinChange('baseAmount', Number(event.target.value))} /></label>
+                <label>Unit <select value={newCustomMixin.unit} onChange={event => handleNewCustomMixinChange('unit', event.target.value)}>
+                  <option value="g">g</option><option value="ml">mL</option><option value="tsp">tsp</option><option value="tbsp">tbsp</option>
+                </select></label>
+                <div className="form-actions"><button className="button" type="submit" disabled={!newCustomMixin.name.trim() || newCustomMixin.baseAmount <= 0}>Add ingredient</button>
+                <button className="text-button" type="button" onClick={toggleAddCustom}>Cancel</button></div>
+              </form>
+            )}
+          </section>
+
+          <div className="baking-column">
+            <section className="panel baking-card" aria-labelledby="baking-title">
+              <h2 id="baking-title">Oven &amp; pan</h2>
+              <dl className="information">
+                {bakeFormat === 'muffins' && (
+                  <div><dt>Estimated yield</dt><dd>About {muffinYield} muffins</dd></div>
+                )}
+                <div><dt>Pan</dt><dd className="info-value">{bakingInfo.panSize}</dd></div>
+                <div><dt>Temperature</dt><dd className="info-value">{bakingInfo.temp}</dd></div>
+                <div><dt>Bake time</dt><dd className="info-value">{bakingInfo.time}</dd></div>
+                <div><dt>Batter weight</dt><dd className="info-value">{bakingInfo.batterWeight}</dd></div>
+                {bakeFormat === 'muffins' && muffinYield > 12 && (
+                  <div><dt>Tin batches</dt><dd>About {Math.ceil(muffinYield / 12)}</dd></div>
+                )}
+              </dl>
+            </section>
+            <section className="panel method-card" aria-labelledby="method-title">
+              <h2 id="method-title">Let’s bake</h2>
+              <ol>{methodSteps.map((step, index) => <li className="method-text" key={index}>{step}</li>)}</ol>
+              <p className="tip"><strong>Baker’s tip</strong> The more brown spots on your bananas, the sweeter your bake.</p>
+            </section>
+          </div>
         </div>
+        <Feedback />
+      </main>
+
+      <footer className="page-width footer">
+        Made with care by <a href="https://github.com/titania-nz/banana-bread-calculator">Steph</a>
       </footer>
+      <BananaSizeGuide isOpen={isBananaSizeGuideOpen} onClose={() => {
+        setIsBananaSizeGuideOpen(false);
+        guideTrigger.current?.focus();
+      }} />
+    </>
+  );
+}
 
-      {/* Banana Size Guide Modal */}
-      <BananaSizeGuide
-        isOpen={isBananaSizeGuideOpen}
-        onClose={() => setIsBananaSizeGuideOpen(false)}
-      />
-    </div>
+function IngredientList({ title, items, remove }: {
+  title: string;
+  items: Array<{ name: string; value: string; id?: string }>;
+  remove?: (id: string) => void;
+}) {
+  return (
+    <section className="ingredient-group">
+      <h3>{title}</h3>
+      <ul>
+        {items.map(({ name, value, id }) => (
+          <li key={id ?? name}>
+            <span>{name}</span>
+            <strong className="ingredient-amount">{value}</strong>
+            {id && remove && <button className="remove-ingredient" type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}>×</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

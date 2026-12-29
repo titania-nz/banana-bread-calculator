@@ -24,8 +24,8 @@
     <meta property="twitter:image" content="https://banana-bread-calculator.netlify.app/og-image.jpg" />
     
     <!-- Favicon and Apple Touch Icons -->
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="/components/assets/favicon.ico" />
+    <link rel="apple-touch-icon" href="/components/assets/favicon.ico" />
     <link rel="manifest" href="/manifest.json" />
     
     <!-- Preconnect for performance -->
@@ -45,8 +45,7 @@
     <!-- <script defer data-domain="banana-bread-calculator.netlify.app" src="https://plausible.io/js/script.js"></script> -->
     
     <!-- Font loading with display swap for performance -->
-    <link href="https://fonts.googleapis.com/css2?family=Yellowtail&family=Open+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Yellowtail&family=Open+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&family=Fraunces:opsz,wght@9..144,650;9..144,700&display=swap" rel="stylesheet">
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Banana Bread Calculator - Perfect Recipe Scaling for Any Number of Bananas</title>
@@ -90,6 +89,12 @@
         <p>This application requires JavaScript to function. Please enable JavaScript in your browser to use the calculator.</p>
       </div>
     </noscript>
+    <form name="calculator-feedback" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input type="hidden" name="form-name" value="calculator-feedback">
+      <input name="bot-field">
+      <input type="email" name="email">
+      <textarea name="message"></textarea>
+    </form>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

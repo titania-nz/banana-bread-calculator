@@ -14,14 +14,16 @@ export const RecipeSection: React.FC<RecipeSectionProps> = ({
   bananaCount,
   unitSystem,
   onUnitSystemChange,
-  scaledRecipe,
   getIngredientAmount
 }) => {
   // Analytics tracking for unit system changes
   const handleUnitSystemChange = (system: UnitSystem) => {
     onUnitSystemChange(system);
     
-    if (typeof gtag !== 'undefined') {
+    const { gtag } = window as Window & {
+      gtag?: (command: 'event', name: string, values: Record<string, string | number>) => void;
+    };
+    if (gtag) {
       gtag('event', 'unit_system_change', {
         event_category: 'recipe_interaction',
         event_label: system,
