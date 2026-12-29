@@ -154,17 +154,34 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .mixin-form input, .mixin-form select, .feedback input, .feedback textarea { display: block; margin-top: 5px; width: 100%; min-width: 0; min-height: 44px; padding: 7px 10px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; }
 .form-actions { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; }
 
-.feedback { margin-top: 24px; border-left: 5px solid var(--red); }
-.feedback h2 { margin-bottom: 5px; }
+.feedback { max-width: 100%; }
 .feedback summary { display: list-item; width: fit-content; line-height: 44px; }
-.feedback form { max-width: 560px; }
+.feedback form {
+  width: min(28rem, calc(100vw - 32px));
+  max-width: 100%;
+  padding: 0 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
 .feedback form label { margin-top: 12px; }
 .feedback form label span { font-weight: 400; }
 .feedback textarea { resize: vertical; }
 .feedback .button { margin-top: 15px; }
 .feedback-status { margin-bottom: 0; }
-.footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-block-start: 1px solid var(--line); margin-top: 28px; padding: 9px 0; font-size: .875rem; }
-.footer a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 800; }
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 18px;
+  border-block-start: 1px solid var(--line);
+  margin-top: 28px;
+  padding: 9px 0;
+  font-size: .875rem;
+}
+.footer p { margin: 0; }
+.footer > p { display: inline-flex; gap: .3em; min-height: 44px; align-items: center; margin-inline-end: auto; }
+.footer > a { display: inline-flex; color: var(--blue); min-height: 44px; align-items: center; font-weight: 800; }
 
 .size-guide { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); border: 2px solid var(--ink); border-top: 6px solid var(--yellow); border-radius: var(--recipe-radius); padding: clamp(14px, 5vw, 26px); background: var(--paper); color: var(--ink); }
 .size-guide::backdrop { background: rgb(37 27 21 / .65); }

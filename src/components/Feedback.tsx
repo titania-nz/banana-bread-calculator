@@ -45,26 +45,23 @@ export function Feedback() {
   }
 
   return (
-    <section className="panel feedback" aria-labelledby="feedback-title">
-      <h2 id="feedback-title">Found an issue?</h2>
-      <details>
-        <summary>Message me</summary>
-        {preview && <p className="preview-note">This preview simulates sending feedback.</p>}
-        <form name="calculator-feedback" method="POST" onSubmit={submit} aria-busy={status === 'sending'}>
-          <input type="hidden" name="form-name" value="calculator-feedback" />
-          <div hidden><label>Leave this empty <input name="bot-field" tabIndex={-1} autoComplete="off" /></label></div>
-          <fieldset disabled={status === 'sending'}>
-            <label htmlFor="feedback-message">Message</label>
-            <textarea id="feedback-message" name="message" rows={4} required maxLength={3000}
-              onChange={event => event.currentTarget.setCustomValidity('')} />
-            <label htmlFor="feedback-email">Email <span>(optional, for a reply)</span></label>
-            <input id="feedback-email" name="email" type="email" autoComplete="email" maxLength={254} />
-            <button className="button" type="submit">{status === 'sending' ? 'Sending…' : 'Send message'}</button>
-          </fieldset>
-          {status === 'sent' && <p className="feedback-status" role="status">{preview ? 'Preview complete.' : 'Thanks. Your message was sent.'}</p>}
-          {status === 'error' && <p className="input-error" role="alert">Your message could not be sent. Please try again.</p>}
-        </form>
-      </details>
-    </section>
+    <details className="feedback">
+      <summary>Message me</summary>
+      {preview && <p className="preview-note">This preview simulates sending feedback.</p>}
+      <form name="calculator-feedback" method="POST" onSubmit={submit} aria-busy={status === 'sending'}>
+        <input type="hidden" name="form-name" value="calculator-feedback" />
+        <div hidden><label>Leave this empty <input name="bot-field" tabIndex={-1} autoComplete="off" /></label></div>
+        <fieldset disabled={status === 'sending'}>
+          <label htmlFor="feedback-message">Message</label>
+          <textarea id="feedback-message" name="message" rows={4} required maxLength={3000}
+            onChange={event => event.currentTarget.setCustomValidity('')} />
+          <label htmlFor="feedback-email">Email <span>(optional, for a reply)</span></label>
+          <input id="feedback-email" name="email" type="email" autoComplete="email" maxLength={254} />
+          <button className="button" type="submit">{status === 'sending' ? 'Sending…' : 'Send message'}</button>
+        </fieldset>
+        {status === 'sent' && <p className="feedback-status" role="status">{preview ? 'Preview complete.' : 'Thanks. Your message was sent.'}</p>}
+        {status === 'error' && <p className="input-error" role="alert">Your message could not be sent. Please try again.</p>}
+      </form>
+    </details>
   );
 }
