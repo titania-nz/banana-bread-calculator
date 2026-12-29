@@ -324,7 +324,7 @@ export default function App() {
         <section className="hero" aria-labelledby="page-title">
           <div className="hero-copy">
             <h1 id="page-title">Banana Bread<br />Calculator<span>.</span></h1>
-            <p>Scale a loaf or batch of muffins to the bananas you have.</p>
+            <p>Got spotty bananas? Let’s turn them into a cosy loaf or a batch of muffins.</p>
           </div>
           <div className="hero-art" aria-hidden="true">
             <div className="art-disc" />
@@ -337,7 +337,7 @@ export default function App() {
         </section>
 
         <section className="calculator panel" aria-labelledby="calculator-title">
-          <h2 id="calculator-title">Scale your recipe</h2>
+          <h2 id="calculator-title">How many bananas do you have?</h2>
           <div className="calculator-grid">
             <div className="field">
               <label htmlFor="banana-count">Bananas</label>
@@ -412,7 +412,7 @@ export default function App() {
 
         <div className="recipe-layout">
           <section className="panel recipe-card" aria-labelledby="recipe-title">
-            <h2 id="recipe-title">Your recipe</h2>
+            <h2 id="recipe-title">{bakeFormat === 'loaf' ? 'Your banana bread' : 'Your banana muffins'}</h2>
             <div className="ingredient-columns">
               <IngredientList title="Wet Ingredients" items={wetIngredients} />
               <IngredientList title="Dry Ingredients" items={dryIngredients} />
@@ -438,7 +438,7 @@ export default function App() {
 
           <div className="baking-column">
             <section className="panel baking-card" aria-labelledby="baking-title">
-              <h2 id="baking-title">Baking info</h2>
+              <h2 id="baking-title">Oven &amp; pan</h2>
               <dl className="information">
                 {bakeFormat === 'muffins' && (
                   <div><dt>Estimated yield</dt><dd>About {muffinYield} muffins</dd></div>
@@ -453,9 +453,9 @@ export default function App() {
               </dl>
             </section>
             <section className="panel method-card" aria-labelledby="method-title">
-              <h2 id="method-title">Quick method</h2>
+              <h2 id="method-title">Let’s bake</h2>
               <ol>{methodSteps.map((step, index) => <li className="method-text" key={index}>{step}</li>)}</ol>
-              <p className="tip">The more brown spots on your bananas, the sweeter your bake.</p>
+              <p className="tip"><strong>Baker’s tip</strong> The more brown spots on your bananas, the sweeter your bake.</p>
             </section>
           </div>
         </div>
