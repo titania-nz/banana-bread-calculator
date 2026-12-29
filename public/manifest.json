@@ -1,7 +1,7 @@
 {
   "name": "Banana Bread Calculator",
   "short_name": "Banana Calc",
-  "description": "Interactive banana bread recipe calculator",
+  "description": "Scale banana bread or muffins to the peeled bananas you have. Get exact gram measurements, approximate cups and spoons, and a recipe you can print or share.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFF8E7",
@@ -9,13 +9,17 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/Banana Bread Icon.png",
-      "sizes": "192x192",
+      "src": "/social-image.png",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
-  "categories": ["food", "lifestyle", "utilities"],
+  "categories": [
+    "food",
+    "lifestyle",
+    "utilities"
+  ],
   "lang": "en",
   "scope": "/"
 }

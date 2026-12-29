@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { Feedback } from './components/Feedback';
+import {
+  GRAMS_PER_BANANA, MIN_BANANA_GRAMS, MAX_BANANA_GRAMS,
+  readRecipeLink, recipeLink, scaleRecipe, wholeNumber, type BakeFormat, type Ingredient,
+} from './lib/recipeScaling';
 import { recordScale, recordCustomization } from './lib/calculatorAnalytics';
 import { BananaSizeGuide } from './components/BananaSizeGuide';
 
@@ -47,61 +51,68 @@ function toFraction(decimal: number): string {
   return decimal.toFixed(1);
 }
 
-function wholeNumber(value: string, min: number, max: number) {
-  const number = Number(value);
-  return /^\d+$/.test(value) && number >= min && number <= max ? number : null;
-}
-
 function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key === 'Enter') event.currentTarget.blur();
 }
 
 export default function App() {
-  const [bananaCount, setBananaCount] = useState(3);
-  const [weightDraft, setWeightDraft] = useState('360');
-  const [validWeight, setValidWeight] = useState('360');
-  const [isMetric, setIsMetric] = useState(true);
-  const [countDraft, setCountDraft] = useState('3');
+  const [initial] = useState(() => readRecipeLink(window.location.hash));
+  const [grams, setGrams] = useState(initial.grams);
+  const [weightDraft, setWeightDraft] = useState(String(initial.grams));
+  const [isMetric, setIsMetric] = useState(initial.isMetric);
+  const [countDraft, setCountDraft] = useState(String(Math.round(initial.grams / GRAMS_PER_BANANA)));
   const [countError, setCountError] = useState('');
   const [weightError, setWeightError] = useState('');
-  const [bakeFormat, setBakeFormat] = useState<'loaf' | 'muffins'>('loaf');
+  const [bakeFormat, setBakeFormat] = useState<BakeFormat>(initial.bakeFormat);
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [customMixins, setCustomMixins] = useState<Array<{ id: string; name: string; baseAmount: number; unit: string }>>([]);
   const [showAddCustom, setShowAddCustom] = useState(false);
   const [newCustomMixin, setNewCustomMixin] = useState({ name: '', baseAmount: 0, unit: 'g' });
   const [isBananaSizeGuideOpen, setIsBananaSizeGuideOpen] = useState(false);
 
   const pendingCount = useRef<{ initial: number; timer: number } | null>(null);
-  const weightStartCount = useRef<number | null>(null);
+  const weightStartGrams = useRef<number | null>(null);
   const guideTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => {
     if (pendingCount.current) window.clearTimeout(pendingCount.current.timer);
   }, []);
 
-  // Recipe calculations
-  const perBananaFormula = {
-    banana: 120, flour: 60, sugar: 50, butter: 28, bakingSoda: 1.5, salt: 0.75, vanilla: 1.25, cinnamon: 0.5,
-    nuts: 17.5, chocolate: 17.5
-  };
+  const recipe = scaleRecipe(grams);
+  const bananaCount = Math.round(recipe.bananaEquivalent);
+  const mashedVolume = toFraction(recipe.mashedCups);
+  const cupsLabel = mashedVolume === '1' ? 'cup' : 'cups';
+  const shareUrl = recipeLink(window.location.origin, { grams, bakeFormat, isMetric });
 
-  const usConversions = {
-    banana: 0.5, flour: 0.5, sugar: 0.25, butter: 2, bakingSoda: 0.25, salt: 0.125, vanilla: 0.25, cinnamon: 0.125,
-    nuts: 2, chocolate: 2
-  };
+  async function copyRecipe() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareStatus('copied');
+    } catch {
+      setShareStatus('manual');
+    }
+  }
 
-  const scaledRecipe = {
-    banana: { metric: perBananaFormula.banana * bananaCount, us: usConversions.banana * bananaCount },
-    flour: { metric: perBananaFormula.flour * bananaCount, us: usConversions.flour * bananaCount },
-    sugar: { metric: perBananaFormula.sugar * bananaCount, us: usConversions.sugar * bananaCount },
-    butter: { metric: perBananaFormula.butter * bananaCount, us: usConversions.butter * bananaCount },
-    eggs: bananaCount * 0.5,
-    bakingSoda: { metric: perBananaFormula.bakingSoda * bananaCount, us: usConversions.bakingSoda * bananaCount },
-    salt: { metric: perBananaFormula.salt * bananaCount, us: usConversions.salt * bananaCount },
-    vanilla: { metric: perBananaFormula.vanilla * bananaCount, us: usConversions.vanilla * bananaCount },
-    cinnamon: { metric: perBananaFormula.cinnamon * bananaCount, us: usConversions.cinnamon * bananaCount },
-    nuts: { metric: perBananaFormula.nuts * bananaCount, us: usConversions.nuts * bananaCount },
-    chocolate: { metric: perBananaFormula.chocolate * bananaCount, us: usConversions.chocolate * bananaCount }
-  };
+  useEffect(() => setShareStatus('idle'), [grams, bakeFormat, isMetric]);
+
+  useEffect(() => {
+    function openSharedRecipe() {
+      const shared = readRecipeLink(window.location.hash);
+      if (pendingCount.current) window.clearTimeout(pendingCount.current.timer);
+      pendingCount.current = null;
+      weightStartGrams.current = null;
+      setGrams(shared.grams);
+      setWeightDraft(String(shared.grams));
+      setCountDraft(String(Math.round(shared.grams / GRAMS_PER_BANANA)));
+      setBakeFormat(shared.bakeFormat);
+      setIsMetric(shared.isMetric);
+      setCountError('');
+      setWeightError('');
+    }
+
+    window.addEventListener('hashchange', openSharedRecipe);
+    return () => window.removeEventListener('hashchange', openSharedRecipe);
+  }, []);
 
   const getBananaStatus = () => {
     if (bananaCount === 69) return { message: "Nice.", emoji: "😎" };
@@ -115,25 +126,23 @@ export default function App() {
   };
 
   const getBakingInfo = () => {
-    const batterWeight = Math.round(bananaCount * 260);
-    const temp = isMetric ? "175°C" : "350°F";
-    const displayedWeight = isMetric ? `${batterWeight}g` : `${Math.round(batterWeight / 454)} lbs`;
+    const displayedWeight = isMetric ? `${recipe.batterGrams} g` : `${(recipe.batterGrams / 454).toFixed(1)} lb`;
     if (bakeFormat === 'muffins') {
-      return { panSize: 'Standard 12-cup muffin tin', batterWeight: displayedWeight, temp, time: '20–25 min per batch' };
+      return { panSize: 'Standard 12-cup muffin tin', batterWeight: displayedWeight, time: '20–25 min per batch' };
     }
     let panInfo, time;
 
-    if (bananaCount <= 2) {
+    if (recipe.bananaEquivalent <= 2) {
       panInfo = isMetric ? "Mini loaf (15cm)" : "Mini loaf (6in)";
       time = "35-40 min";
-    } else if (bananaCount <= 4) {
+    } else if (recipe.bananaEquivalent <= 4) {
       panInfo = isMetric ? "Standard loaf (21×11cm)" : "Standard loaf (8×4in)";
       time = "45-55 min";
-    } else if (bananaCount <= 6) {
+    } else if (recipe.bananaEquivalent <= 6) {
       panInfo = isMetric ? "Large loaf (23×13cm)" : "Large loaf (9×5in)";
       time = "55-65 min";
     } else {
-      const loaves = Math.ceil(bananaCount / 5);
+      const loaves = Math.ceil(recipe.bananaEquivalent / 5);
       panInfo = `${loaves} large loaves`;
       time = "55-65 min each";
     }
@@ -141,26 +150,22 @@ export default function App() {
     return {
       panSize: panInfo,
       batterWeight: displayedWeight,
-      temp,
       time
     };
   };
 
-  const getIngredientAmount = (ingredient: string) => {
-    const amounts: { [key: string]: string } = {
-      banana: isMetric ? `${Math.round(scaledRecipe.banana.metric)}g` : `${toFraction(scaledRecipe.banana.us)} cups`,
-      flour: isMetric ? `${Math.round(scaledRecipe.flour.metric)}g` : `${toFraction(scaledRecipe.flour.us)} cups`,
-      sugar: isMetric ? `${Math.round(scaledRecipe.sugar.metric)}g` : `${toFraction(scaledRecipe.sugar.us)} cups`,
-      butter: isMetric ? `${Math.round(scaledRecipe.butter.metric)}g` : `${toFraction(scaledRecipe.butter.us)} tbsp`,
-      eggs: scaledRecipe.eggs % 1 === 0 ? `${scaledRecipe.eggs} ${scaledRecipe.eggs === 1 ? 'egg' : 'eggs'}` : `${toFraction(scaledRecipe.eggs)} eggs`,
-      vanilla: isMetric ? `${scaledRecipe.vanilla.metric.toFixed(1)} mL` : `${toFraction(scaledRecipe.vanilla.us)} tsp`,
-      bakingSoda: isMetric ? `${scaledRecipe.bakingSoda.metric.toFixed(1)}g` : `${toFraction(scaledRecipe.bakingSoda.us)} tsp`,
-      salt: isMetric ? `${scaledRecipe.salt.metric.toFixed(1)}g` : `${toFraction(scaledRecipe.salt.us)} tsp`,
-      cinnamon: isMetric ? `${scaledRecipe.cinnamon.metric.toFixed(1)}g` : `${toFraction(scaledRecipe.cinnamon.us)} tsp`,
-      nuts: isMetric ? `${Math.round(scaledRecipe.nuts.metric)}g` : `${toFraction(scaledRecipe.nuts.us)} tbsp`,
-      chocolate: isMetric ? `${Math.round(scaledRecipe.chocolate.metric)}g` : `${toFraction(scaledRecipe.chocolate.us)} tbsp`
-    };
-    return amounts[ingredient] || '';
+  const getIngredientAmount = (ingredient: Ingredient) => {
+    const amount = recipe.ingredient(ingredient);
+    if (!isMetric) {
+      const value = toFraction(amount.volume);
+      const unit = amount.unit === 'cup' && value !== '1' ? 'cups' : amount.unit;
+      return `${value} ${unit}`;
+    }
+    if (ingredient === 'milk' || ingredient === 'vanilla') {
+      return `${Number(amount.grams.toFixed(1))} mL`;
+    }
+    const precision = ['bakingPowder', 'bakingSoda', 'salt', 'cinnamon'].includes(ingredient) ? 1 : 0;
+    return `${Number(amount.grams.toFixed(precision))} g`;
   };
 
   const handleBananaCountChange = (value: number) => {
@@ -176,10 +181,10 @@ export default function App() {
         }, 500)
       };
     }
-    setBananaCount(numValue);
+    const nextGrams = numValue * GRAMS_PER_BANANA;
+    setGrams(nextGrams);
     setCountDraft(String(numValue));
-    setWeightDraft(String(numValue * 120));
-    setValidWeight(String(numValue * 120));
+    setWeightDraft(String(nextGrams));
     setCountError('');
     setWeightError('');
   };
@@ -199,27 +204,24 @@ export default function App() {
   const handleGramChange = (value: string) => {
     setWeightDraft(value);
     setWeightError('');
-    const grams = wholeNumber(value, 120, 12000);
+    const grams = wholeNumber(value, MIN_BANANA_GRAMS, MAX_BANANA_GRAMS);
     if (grams === null) return;
-    const count = Math.round(grams / 120);
-    setValidWeight(String(grams));
-    setBananaCount(count);
-    setCountDraft(String(count));
+    setGrams(grams);
+    setCountDraft(String(Math.round(grams / GRAMS_PER_BANANA)));
     setCountError('');
   };
 
   const commitWeight = () => {
-    const start = weightStartCount.current;
-    weightStartCount.current = null;
-    const grams = wholeNumber(weightDraft, 120, 12000);
+    const start = weightStartGrams.current;
+    weightStartGrams.current = null;
+    const grams = wholeNumber(weightDraft, MIN_BANANA_GRAMS, MAX_BANANA_GRAMS);
     if (grams === null) {
       setWeightError('Enter a whole weight from 120 to 12,000 g.');
       return;
     }
 
     setWeightDraft(String(grams));
-    const count = Math.round(grams / 120);
-    if (start !== null && count !== start) recordScale(count, 'weight');
+    if (start !== null && grams !== start) recordScale(Math.round(grams / GRAMS_PER_BANANA), 'weight');
   };
 
   const handleUnitChange = (metric: boolean) => {
@@ -232,15 +234,17 @@ export default function App() {
   const bakingInfo = getBakingInfo();
 
   const wetIngredients = [
-    { name: 'Mashed bananas', value: getIngredientAmount('banana') },
-    { name: 'Sugar', value: getIngredientAmount('sugar') },
+    { name: 'Mashed bananas', value: isMetric ? `${grams} g` : `About ${mashedVolume} ${cupsLabel}` },
     { name: 'Melted butter', value: getIngredientAmount('butter') },
-    { name: 'Eggs', value: getIngredientAmount('eggs') },
+    { name: 'Eggs', value: `${recipe.eggs} ${recipe.eggs === 1 ? 'egg' : 'eggs'}` },
+    { name: 'Milk', value: getIngredientAmount('milk') },
     { name: 'Vanilla extract', value: getIngredientAmount('vanilla') }
   ];
 
   const dryIngredients = [
-    { name: 'All-purpose flour', value: getIngredientAmount('flour') },
+    { name: 'Plain flour', value: getIngredientAmount('flour') },
+    { name: 'Sugar', value: getIngredientAmount('sugar') },
+    { name: 'Baking powder', value: getIngredientAmount('bakingPowder') },
     { name: 'Baking soda', value: getIngredientAmount('bakingSoda') },
     { name: 'Salt', value: getIngredientAmount('salt') },
     { name: 'Cinnamon (optional)', value: getIngredientAmount('cinnamon') }
@@ -252,8 +256,8 @@ export default function App() {
     ...customMixins.filter(mixin => mixin.name && mixin.baseAmount > 0).map(mixin => ({
       name: mixin.name,
       value: isMetric
-        ? `${Math.round(mixin.baseAmount * bananaCount)}${mixin.unit}`
-        : `${toFraction(mixin.baseAmount * bananaCount / (mixin.unit === 'g' ? 14.3 : mixin.unit === 'ml' ? 4.93 : 1))} ${mixin.unit === 'g' ? 'tbsp' : mixin.unit === 'ml' ? 'tsp' : mixin.unit}`,
+        ? `${Math.round(mixin.baseAmount * recipe.bananaEquivalent)}${mixin.unit}`
+        : `${toFraction(mixin.baseAmount * recipe.bananaEquivalent / (mixin.unit === 'g' ? 14.3 : mixin.unit === 'ml' ? 4.93 : 1))} ${mixin.unit === 'g' ? 'tbsp' : mixin.unit === 'ml' ? 'tsp' : mixin.unit}`,
       isCustom: true,
       id: mixin.id
     }))
@@ -294,15 +298,17 @@ export default function App() {
       setNewCustomMixin({ name: '', baseAmount: 0, unit: 'g' });
     }
   };
-  const muffinYield = bananaCount * 4;
+  const muffinYield = recipe.muffins;
+  const conventional = isMetric ? '180°C' : '355°F';
+  const fan = isMetric ? '160°C' : '320°F';
   const methodSteps = [
-    `Preheat oven to ${bakingInfo.temp}`,
-    'Mash bananas, mix with wet ingredients',
-    'Combine dry ingredients separately',
-    'Mix wet and dry until just combined',
+    `Preheat the oven to ${conventional} conventional or ${fan} fan bake.`,
+    'Mash the bananas. Whisk the eggs, then stir in the butter, milk, vanilla and mashed banana.',
+    'Whisk the dry ingredients together in a separate bowl.',
+    'Fold the wet and dry ingredients together just until no dry flour remains. Fold in any add-ins.',
     ...(bakeFormat === 'loaf' ? [
-      `Pour into greased pan, bake ${bakingInfo.time}`,
-      'Cool before removing from pan',
+      `Spoon into a greased, lined tin and bake for ${bakingInfo.time}, until a skewer comes out clean.`,
+      'Cool in the tin for 10 minutes, then turn out onto a rack.',
     ] : [
       'Line or grease a standard muffin tin and fill each cup about two-thirds full.',
       muffinYield > 12
@@ -337,10 +343,10 @@ export default function App() {
         </section>
 
         <section className="calculator panel" aria-labelledby="calculator-title">
-          <h2 id="calculator-title">How many bananas do you have?</h2>
+          <h2 id="calculator-title">How much banana do you have?</h2>
           <div className="calculator-grid">
             <div className="field">
-              <label htmlFor="banana-count">Bananas</label>
+              <label htmlFor="banana-count">Bananas (approx.)</label>
               <div className="stepper">
                 <button className="counter-btn" type="button" aria-label="Remove one banana" disabled={bananaCount <= 1} onClick={() => handleBananaCountChange(bananaCount - 1)}>−</button>
                 <input
@@ -372,18 +378,18 @@ export default function App() {
                   value={weightDraft}
                   aria-invalid={Boolean(weightError)}
                   aria-describedby={weightError ? 'weight-equivalent weight-error' : 'weight-equivalent'}
-                  onFocus={() => { weightStartCount.current = bananaCount; }}
+                  onFocus={() => { weightStartGrams.current = grams; }}
                   onChange={event => handleGramChange(event.target.value)}
                   onBlur={commitWeight}
                   onKeyDown={event => {
-                    if (event.key === 'Escape') { setWeightDraft(validWeight); setWeightError(''); }
+                    if (event.key === 'Escape') { setWeightDraft(String(grams)); setWeightError(''); }
                     commitOnEnter(event);
                   }}
                 />
                 <span className="weight-unit">g</span>
               </div>
               <p className="counter-label" id="weight-equivalent" aria-live="polite">
-                Recipe for {bananaCount} {bananaCount === 1 ? 'banana' : 'bananas'}
+                About {mashedVolume} {cupsLabel} mashed
               </p>
               {weightError && <p className="input-error" id="weight-error" role="alert">{weightError}</p>}
               <button ref={guideTrigger} className="text-button" type="button" onClick={() => setIsBananaSizeGuideOpen(true)}>
@@ -413,6 +419,15 @@ export default function App() {
         <div className="recipe-layout">
           <section className="panel recipe-card" aria-labelledby="recipe-title">
             <h2 id="recipe-title">{bakeFormat === 'loaf' ? 'Your banana bread' : 'Your banana muffins'}</h2>
+            <p className="recipe-banana-amount">{grams} g peeled banana · about {mashedVolume} {cupsLabel} mashed</p>
+            <div className="recipe-actions">
+              <button className="button" type="button" onClick={() => window.print()}>Print recipe</button>
+              <button className="text-button" type="button" onClick={copyRecipe}>Copy recipe link</button>
+              {shareStatus === 'copied' && <span role="status">Recipe link copied.</span>}
+              {shareStatus === 'manual' && <label>Copy this recipe link
+                <input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()} />
+              </label>}
+            </div>
             <div className="ingredient-columns">
               <IngredientList title="Wet Ingredients" items={wetIngredients} />
               <IngredientList title="Dry Ingredients" items={dryIngredients} />
@@ -444,7 +459,8 @@ export default function App() {
                   <div><dt>Estimated yield</dt><dd>About {muffinYield} muffins</dd></div>
                 )}
                 <div><dt>Pan</dt><dd className="info-value">{bakingInfo.panSize}</dd></div>
-                <div><dt>Temperature</dt><dd className="info-value">{bakingInfo.temp}</dd></div>
+                <div><dt>Conventional bake</dt><dd className="info-value">{conventional}</dd></div>
+                <div><dt>Fan bake</dt><dd className="info-value">{fan}</dd></div>
                 <div><dt>Bake time</dt><dd className="info-value">{bakingInfo.time}</dd></div>
                 <div><dt>Batter weight</dt><dd className="info-value">{bakingInfo.batterWeight}</dd></div>
                 {bakeFormat === 'muffins' && muffinYield > 12 && (
@@ -459,11 +475,12 @@ export default function App() {
             </section>
           </div>
         </div>
-        <Feedback />
       </main>
 
       <footer className="page-width footer">
-        Made with care by <a href="https://github.com/titania-nz/banana-bread-calculator">Steph</a>
+        <p>Made with <span aria-hidden="true">🍞</span> by Steph</p>
+        <a href="https://github.com/titania-nz/banana-bread-calculator">GitHub</a>
+        <Feedback />
       </footer>
       <BananaSizeGuide isOpen={isBananaSizeGuideOpen} onClose={() => {
         setIsBananaSizeGuideOpen(false);
