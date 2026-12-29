@@ -33,7 +33,7 @@ export function BananaSizeGuide({ isOpen, onClose }: BananaSizeGuideProps) {
         <div><dt>Large banana</dt><dd>140–160 g</dd></div>
         <div><dt>Extra large banana</dt><dd>180 g+</dd></div>
       </dl>
-      <p className="tip">Use the peeled weight. The calculator rounds to the nearest whole banana based on 120 g per banana.</p>
+      <p className="tip">Use the peeled weight. If you don’t have scales, count each medium banana as about 120 g. The cup estimate is for mashed bananas.</p>
       <form method="dialog"><button className="button" type="submit">Got it!</button></form>
     </dialog>
   );
