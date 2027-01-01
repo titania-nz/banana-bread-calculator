@@ -23,3 +23,12 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Local configuration, credentials and deployment state
+.env.*
+!.env.example
+.netlify/
+.npmrc
+*.pem
+*.p12
+*.pfx
